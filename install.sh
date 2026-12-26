@@ -16,7 +16,9 @@ CHECK=0
 REBOOT=1
 SRC="$HOME/src"
 LOG="$HOME/airplay-setup.log"
-CONF=/etc/shairport-sync.conf
+ROOT="${AIRPLAY_TEST_ROOT:-}" # only the tests set this
+CONF="$ROOT/etc/shairport-sync.conf"
+ASOUND="$ROOT/proc/asound"
 
 usage() {
   cat <<'HELP'
@@ -57,7 +59,7 @@ command -v apt-get >/dev/null || die "this needs Raspberry Pi OS or Debian"
 
 list_cards() {
   local dir
-  for dir in /proc/asound/card[0-9]*; do
+  for dir in "$ASOUND"/card[0-9]*; do
     [ -e "$dir/id" ] || continue
     if [ -e "$dir/usbid" ]; then
       echo "  $(cat "$dir/id") (USB)"
@@ -70,11 +72,11 @@ list_cards() {
 find_card() {
   local dir found=()
   if [ -n "$CARD" ]; then
-    [ -e "/proc/asound/$CARD" ] || die "no sound card called '$CARD'. Cards found:
+    [ -e "$ASOUND/$CARD" ] || die "no sound card called '$CARD'. Cards found:
 $(list_cards)"
     return
   fi
-  for dir in /proc/asound/card[0-9]*; do
+  for dir in "$ASOUND"/card[0-9]*; do
     # usbid marks a USB card; pcm*p means it can play sound.
     if [ -e "$dir/usbid" ] && compgen -G "$dir/pcm*p" >/dev/null; then
       found+=("$(cat "$dir/id")")
@@ -93,7 +95,8 @@ find_card
 
 echo "AirPlay name: $NAME"
 echo "Sound card:   $CARD"
-echo "System:       $(. /etc/os-release && echo "$PRETTY_NAME"), $(uname -m)"
+# shellcheck disable=SC1091 # os-release is on the Pi
+echo "System:       $(. "$ROOT/etc/os-release" && echo "$PRETTY_NAME"), $(uname -m)"
 if [ "$CHECK" -eq 1 ]; then
   echo "Check only: nothing was changed."
   exit 0
@@ -110,7 +113,7 @@ sudo -v
 (while kill -0 $$ 2>/dev/null; do
   sudo -n true 2>/dev/null || true
   sleep 50
-done) &
+done) >/dev/null 2>&1 &
 KEEP=$!
 trap 'kill $KEEP 2>/dev/null || true' EXIT
 
@@ -189,9 +192,9 @@ sudo systemctl --global mask pipewire.socket pipewire.service \
   pipewire-pulse.socket pipewire-pulse.service wireplumber.service
 
 # Wi-Fi power saving causes dropouts.
-if [ -d /etc/NetworkManager/conf.d ]; then
+if [ -d "$ROOT/etc/NetworkManager/conf.d" ]; then
   printf '[connection]\nwifi.powersave = 2\n' |
-    sudo tee /etc/NetworkManager/conf.d/wifi-powersave.conf >/dev/null
+    sudo tee "$ROOT/etc/NetworkManager/conf.d/wifi-powersave.conf" >/dev/null
 fi
 
 echo "== 6/6 Services"

@@ -31,9 +31,6 @@ Built on 64-bit Raspberry Pi OS (Debian 13 "trixie") with a C-Media USB DAC.
 
 ## 2. Install
 
-> v0.1.0 is a pre-release: the full install has not yet been tested with this
-> version of the script.
-
 On the Pi, download the script:
 
 ```bash
@@ -62,6 +59,12 @@ drops, run it again.
 | `--card ID`   | Sound card to use, if there is more than one USB sound card |
 | `--check`     | Show what would be used, change nothing                     |
 | `--no-reboot` | Do not reboot at the end                                    |
+
+### Or let Claude do it
+
+Clone this repo on your computer, open it in [Claude Code](https://claude.com/claude-code)
+and ask it to install the speaker on your Pi. [CLAUDE.md](CLAUDE.md) tells it how:
+it checks the Pi and the DAC first, and asks before it changes anything.
 
 ## 3. Play
 
@@ -104,6 +107,22 @@ Every option is explained in `/etc/shairport-sync.conf.sample`.
 | `output_device_error_19`      | The DAC disconnected: check the cable, adapter and power supply            |
 
 Follow the live log with `journalctl -u shairport-sync -f`.
+
+## Tests
+
+```bash
+bash tests/run.sh
+```
+
+This runs the installer against a fake system in a few seconds, and changes
+nothing on your computer. A second test does the real build on a clean Debian 13,
+in Docker:
+
+```bash
+docker run --rm -v "$PWD:/repo:ro" debian:trixie bash /repo/tests/build.sh
+```
+
+GitHub runs both on every push to `main` and every pull request.
 
 ## Undo
 
