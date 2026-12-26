@@ -24,11 +24,40 @@ Built on 64-bit Raspberry Pi OS (Debian 13 "trixie") with a C-Media USB DAC.
    **Raspberry Pi OS Lite (64-bit)**. The desktop version works too: the
    installer turns the desktop off.
 2. In the Imager settings, set:
-   - **Hostname:** `audio`
-   - **Username:** `pi`, with a password of your own (do not use `audio` here:
-     Linux already has a group with that name)
+
+   - **Hostname:** `audio`. This is the Pi's name on your network; you choose the
+     AirPlay name later.
+   - **Username:** `pi` (not `audio`, which Linux already uses), with a password of
+     your own
    - **Wi-Fi:** your network name and password
-   - **SSH:** on, with a [password or an SSH key](#password-or-ssh-key)
+   - **SSH:** on, with **Use password authentication**
+
+   <details>
+   <summary>Use an SSH key instead (safer, no password at login)</summary>
+
+   1. On your computer, see if you already have a key:
+
+      ```bash
+      ls ~/.ssh/*.pub
+      ```
+
+   2. If it finds none, make one. Press Enter to accept the suggested file, then
+      choose a passphrase, or leave it empty:
+
+      ```bash
+      ssh-keygen -t ed25519
+      ```
+
+   3. In Imager, select **Use public key authentication** and choose the file that
+      ends in `.pub`. Never share the file without `.pub`: it is your private key.
+
+   Keep the Pi's password: the install script may still ask for it.
+
+   Already set up with a password? Add your key from a Mac or Linux computer with
+   `ssh-copy-id pi@audio.local`. Windows does not include that command.
+
+   </details>
+
 3. Write the card, connect the DAC to the Pi's **USB** port (not **PWR**), and
    start the Pi.
 4. Wait a few minutes for the first start, then log in from your computer:
@@ -37,44 +66,9 @@ Built on 64-bit Raspberry Pi OS (Debian 13 "trixie") with a C-Media USB DAC.
    ssh pi@audio.local
    ```
 
-   Answer `yes` if it asks whether you trust the Pi. No answer from the Pi? See
+   Answer `yes` if it asks whether you trust the Pi, then type your password.
+   Nothing appears while you type it. No answer from the Pi? See
    [Troubleshooting](#troubleshooting).
-
-### Password or SSH key
-
-Choose one when you turn on SSH in Imager.
-
-**Password: the simplest.** Select **Use password authentication**. You log in
-with the password you set for `pi`. Nothing appears while you type it.
-
-**SSH key: safer, and no password to type at login.** Your computer proves who it
-is with a key file.
-
-1. On your computer, see if you already have a key:
-
-   ```bash
-   ls ~/.ssh/*.pub
-   ```
-
-2. If it finds none, make one. Press Enter to accept the suggested file, then
-   choose a passphrase, or leave it empty:
-
-   ```bash
-   ssh-keygen -t ed25519
-   ```
-
-3. In Imager, select **Use public key authentication** and choose the file that
-   ends in `.pub`. Never share the other file, without `.pub`: it is your private
-   key.
-
-**Started with a password?** You can add a key later, from your computer:
-
-```bash
-ssh-copy-id pi@audio.local
-```
-
-It asks for the Pi's password one last time. After that, `ssh pi@audio.local` uses
-the key. Keep the password: the install script may still ask for it.
 
 ## 2. Install
 
@@ -112,7 +106,7 @@ The script asks for your password if `sudo` needs it. On a Zero 2 W it takes abo
 4 minutes, plus the downloads. If the connection drops before the end, run it
 again.
 
-**It worked** if the last line starts with `DONE`. The Pi then reboots, which
+**It worked** when you see a line starting with `DONE`. The Pi then reboots, which
 closes your connection. About a minute later, the name appears in the AirPlay
 menu.
 
@@ -158,7 +152,7 @@ There is no password: anyone on your network can play to the speaker.
 
 ## Change the settings
 
-Edit the config, then restart the service:
+On the Pi, edit the config, then restart the service:
 
 ```bash
 sudo nano /etc/shairport-sync.conf
@@ -169,22 +163,26 @@ Every option is explained in `/etc/shairport-sync.conf.sample`.
 
 ## Troubleshooting
 
-| Problem                       | Try                                                                              |
-| ----------------------------- | -------------------------------------------------------------------------------- |
-| `ssh` does not answer         | Wait 2 minutes. Try `ssh -6`, or the IP address from your router's device list   |
-| `Permission denied`           | Check the username (`pi`) and password, or that Imager got the right `.pub` file |
-| The install failed            | Read `~/airplay-setup.log`, then run the script again                            |
-| Speaker missing from the menu | Same network as your phone? `systemctl status nqptp shairport-sync`              |
-| No sound                      | `aplay -l` lists the DAC? `alsamixer` shows it unmuted?                          |
-| Dropouts or crackling         | Move the Pi closer to the router; `vcgencmd get_throttled` should be `0x0`       |
-| `output_device_error_19`      | The DAC disconnected: check the cable, adapter and power supply                  |
+If you can't log in, start with the first three rows. Run the other commands on the
+Pi.
 
-Follow the live log with `journalctl -u shairport-sync -f`.
+| Problem                                  | Try                                                                                   |
+| ---------------------------------------- | ------------------------------------------------------------------------------------- |
+| `ssh` does not answer                    | Wait 2 minutes. Try `ssh -6`, or the IP address from your router's device list        |
+| `Permission denied`                      | Check the username (`pi`) and password, or that Imager got the right `.pub` file      |
+| `REMOTE HOST IDENTIFICATION HAS CHANGED` | Normal after writing the SD card again. On your computer: `ssh-keygen -R audio.local` |
+| The install failed                       | Read `~/airplay-setup.log`, then run the script again                                 |
+| Speaker missing from the menu            | Same network as your phone? `systemctl status nqptp shairport-sync`                   |
+| No sound                                 | `aplay -l` lists the DAC? `alsamixer` shows it unmuted?                               |
+| Dropouts or crackling                    | Move the Pi closer to the router; `vcgencmd get_throttled` should be `0x0`            |
+| `output_device_error_19`                 | The DAC disconnected: check the cable, adapter and power supply                       |
+
+Follow the live log on the Pi with `journalctl -u shairport-sync -f`.
 
 ## Undo
 
-This turns the speaker off and gives the DAC back to the system. If you had the
-desktop, turn it back on first:
+This turns the speaker off and gives the DAC back to the system. Run these on the
+Pi. If you had the desktop, turn it back on first:
 
 ```bash
 sudo systemctl set-default graphical.target
