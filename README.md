@@ -45,7 +45,7 @@ Run the script yourself with the steps below, or
 On the Pi, download the script:
 
 ```bash
-curl -fLO https://github.com/sangallimarco/pi-zero-airplay2/releases/download/v0.1.0/install.sh
+curl -fLO https://github.com/sangallimarco/pi-zero-airplay2/releases/latest/download/install.sh
 ```
 
 Check that it finds your DAC. This changes nothing:
