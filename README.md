@@ -31,10 +31,13 @@ Built on 64-bit Raspberry Pi OS (Debian 13 "trixie") with a C-Media USB DAC.
 
 ## 2. Install
 
-On the Pi, download the latest release:
+> v0.1.0 is a pre-release: the full install has not yet been tested with this
+> version of the script.
+
+On the Pi, download the script:
 
 ```bash
-curl -fLO https://github.com/sangallimarco/pi-zero-airplay2/releases/latest/download/install.sh
+curl -fLO https://github.com/sangallimarco/pi-zero-airplay2/releases/download/v0.1.0/install.sh
 ```
 
 Check that it finds your DAC. This changes nothing:
