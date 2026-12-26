@@ -7,7 +7,7 @@ This repo turns a Raspberry Pi with a USB DAC into an AirPlay 2 speaker.
 ## Installing it for someone
 
 1. **Ask for what you don't know:** the Pi's username and hostname (or IP
-   address), and the name to show in the AirPlay menu. If the card is not
+   address; the README suggests `pi` and `audio.local`), and the name to show in the AirPlay menu. If the card is not
    written yet, take them through "Prepare the Pi" in the README first.
 2. **Check that you can log in.** If you are already on the Pi, skip the SSH and
    `scp` parts below.

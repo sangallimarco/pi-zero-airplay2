@@ -23,16 +23,18 @@ Built on 64-bit Raspberry Pi OS (Debian 13 "trixie") with a C-Media USB DAC.
 1. Open [Raspberry Pi Imager](https://www.raspberrypi.com/software/) and choose
    **Raspberry Pi OS Lite (64-bit)**. The desktop version works too: the
    installer turns the desktop off.
-2. In the Imager settings, set a hostname, a username, your Wi-Fi network, and
-   turn on **SSH**. Avoid `audio` as the username: Linux already has a group with
-   that name.
+2. In the Imager settings, set:
+   - **Hostname:** `audio`
+   - **Username:** `pi`, with a password of your own (do not use `audio` here:
+     Linux already has a group with that name)
+   - **Wi-Fi:** your network name and password
+   - **SSH:** on
 3. Write the card, connect the DAC to the Pi's **USB** port (not **PWR**), and
    start the Pi.
-4. Wait a few minutes for the first start, then log in from your computer. With
-   the username `marta` and the hostname `speaker`, that is:
+4. Wait a few minutes for the first start, then log in from your computer:
 
    ```bash
-   ssh marta@speaker.local
+   ssh pi@audio.local
    ```
 
    No answer? See [Troubleshooting](#troubleshooting).
