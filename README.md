@@ -6,6 +6,9 @@ Turn a Raspberry Pi Zero 2 W and a USB DAC into an AirPlay 2 speaker, with one
 script. It builds and configures [Shairport Sync](https://github.com/mikebrady/shairport-sync)
 and [NQPTP](https://github.com/mikebrady/nqptp).
 
+Use it to make a Raspberry Pi an AirPlay 2 receiver for old speakers or a hi-fi, as
+a DIY alternative to an AirPort Express.
+
 Already have a Pi running with SSH? Go to [Install](#2-install).
 
 ## What you need
