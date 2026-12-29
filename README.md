@@ -96,9 +96,11 @@ Follow the live log on the Pi with `journalctl -u shairport-sync -f`.
 
 ## Tested DACs
 
-| DAC                                       | USB ID      | Works | Notes                       |
-| ----------------------------------------- | ----------- | ----- | --------------------------- |
-| Plugable USB Audio Adapter (C-Media chip) | `0d8c:0014` | Yes   | The one this was built with |
+| DAC                                               | USB ID      | Works | Notes                       |
+| ------------------------------------------------- | ----------- | ----- | --------------------------- |
+| Plugable USB Audio Adapter (C-Media HS-100B chip) | `0d8c:0014` | Yes   | The one this was built with |
+
+A DAC with the same **C-Media HS-100B** chip is the safest choice.
 
 Other USB DACs should work too: the script uses any USB sound card that can play.
 Tried one? [Send a DAC report](https://github.com/sangallimarco/pi-zero-airplay2/issues/new?template=dac-report.yml),
