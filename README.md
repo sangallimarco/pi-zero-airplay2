@@ -2,6 +2,10 @@
 
 [![Tests](https://github.com/sangallimarco/pi-zero-airplay2/actions/workflows/test.yml/badge.svg)](https://github.com/sangallimarco/pi-zero-airplay2/actions/workflows/test.yml)
 
+![A Raspberry Pi Zero 2 W with a USB DAC strapped on top, sitting on a guitar amplifier](docs/speaker.jpg)
+
+_A Pi Zero 2 W under a Plugable USB DAC, turning a guitar amp into an AirPlay 2 speaker._
+
 Turn a Raspberry Pi Zero 2 W and a USB DAC into an AirPlay 2 speaker, with one
 script. It builds and configures [Shairport Sync](https://github.com/mikebrady/shairport-sync)
 and [NQPTP](https://github.com/mikebrady/nqptp).
@@ -156,9 +160,9 @@ Unless you set a password, anyone on your network can play to the speaker.
 
 ## Tested DACs
 
-| DAC                 | USB ID      | Works | Notes                       |
-| ------------------- | ----------- | ----- | --------------------------- |
-| C-Media USB adapter | `0d8c:0014` | Yes   | The one this was built with |
+| DAC                                       | USB ID      | Works | Notes                       |
+| ----------------------------------------- | ----------- | ----- | --------------------------- |
+| Plugable USB Audio Adapter (C-Media chip) | `0d8c:0014` | Yes   | The one this was built with |
 
 Other USB DACs should work too: the script uses any USB sound card that can play.
 Tried one? [Send a DAC report](https://github.com/sangallimarco/pi-zero-airplay2/issues/new?template=dac-report.yml),
