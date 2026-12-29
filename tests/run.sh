@@ -44,7 +44,27 @@ setup() {
   stub autoreconf 'printf "#!/bin/bash\necho configure \$* >>\"\$CALLS\"\n" >configure; chmod +x configure'
   stub amixer 'case "$*" in *"sget Speaker") echo "Capabilities: pvolume pswitch" ;; *sget*) exit 1 ;; esac'
   local name
-  for name in apt-get make systemctl alsactl shairport-sync; do stub "$name" ''; done
+  for name in apt-get make systemctl alsactl shairport-sync chown; do stub "$name" ''; done
+}
+
+add_stream() { # a DAC's details, as the kernel shows them
+  cat >"$ROOT/proc/asound/card1/stream0" <<'STREAM'
+C-Media USB Audio Device at usb-3f980000.usb-1, full speed : USB Audio
+
+Playback:
+  Status: Stop
+  Interface 1
+    Altset 1
+    Format: S16_LE
+    Rates: 44100, 48000
+
+Capture:
+  Status: Stop
+  Interface 2
+    Altset 1
+    Format: S16_LE
+    Rates: 8000
+STREAM
 }
 
 run() { # install.sh arguments; sets OUT and CODE
@@ -73,6 +93,9 @@ called() { grep -qF -- "$1" "$CALLS"; }
 not_called() { ! called "$1"; }
 conf_has() { grep -qF -- "$1" "$ROOT/etc/shairport-sync.conf"; }
 no_conf() { [ ! -e "$ROOT/etc/shairport-sync.conf" ]; }
+never_says() { ! says "$1"; }
+conf_lacks() { ! conf_has "$1"; }
+mode_is() { [ -n "$(find "$1" -perm "$2")" ]; } # file, exact mode
 file_is() { [ "$(cat "$1")" = "$2" ]; }
 
 echo "# Options"
@@ -113,6 +136,56 @@ setup; rmdir "$ROOT/proc/asound/card1/pcm0p"; run --check
 check "a USB microphone is not a speaker" says "no USB sound card found"
 setup; run --check --card Nope
 check "unknown --card fails" says "no sound card called 'Nope'"
+
+echo "# DAC details"
+setup; add_stream; run --check
+check "--check shows the USB ID" says "USB ID:       0d8c:0014"
+check "--check shows the USB name" says "USB name:     C-Media USB Audio Device"
+check "--check shows the playback rates only" says "Sample rates: 44100, 48000
+"
+check "--check shows the volume control" says "Volume:       Speaker"
+setup; stub amixer 'case "$*" in *scontrols) echo "Simple mixer control '"'"'Line Out'"'"',0" ;; *) exit 1 ;; esac'; run --check
+check "--check copes without stream details" exits 0
+check "--check lists controls it does not know" says "no known control (found: 'Line Out',0)"
+setup; stub amixer 'exit 1'; run --check
+check "--check copes without a volume control" says "found: none"
+
+echo "# Password"
+CONFIG="etc/shairport-sync.conf"
+setup; run --no-reboot
+check "no password by default" conf_lacks "password"
+check "says that anyone can play" says "anyone on your network can play"
+check "config without a password stays readable" mode_is "$ROOT/$CONFIG" 644
+setup; run --no-reboot --password <<<$'open sesame & /1\nopen sesame & /1'
+check "--password succeeds" exits 0
+check "--password writes it" conf_has 'password = "open sesame & /1";'
+check "config with a password is private" mode_is "$ROOT/$CONFIG" 640
+check "Shairport Sync can still read it" called "chown root:shairport-sync $ROOT/$CONFIG"
+check "the password is never shown" never_says "sesame"
+check "the password is not in the log" eval '! grep -q sesame "$ROOT/home/airplay-setup.log"'
+check "the password is on no command line" not_called "sesame"
+run --no-reboot
+check "a later run keeps the password" conf_has 'password = "open sesame & /1";'
+check "the first backup is private" mode_is "$ROOT/$CONFIG.orig" 600
+run --no-reboot --password <<<$'second\nsecond'
+check "--password changes it" conf_has 'password = "second";'
+check "later backups are private" mode_is "$ROOT/$CONFIG.bak" 600
+run --no-reboot --no-password
+check "--no-password removes it" conf_lacks "password"
+check "--no-password makes the config readable" mode_is "$ROOT/$CONFIG" 644
+setup
+printf '%s\n' 'general = {' '//  password = "sample";' '};' 'mqtt = {' '  password = "broker";' '};' >"$ROOT/$CONFIG"
+run --no-reboot
+check "ignores commented and MQTT passwords" conf_lacks "password"
+setup; run --password <<<$'one\ntwo'
+check "passwords that differ are refused" says "do not match"
+check "and nothing is changed" not_called "sudo"
+setup; run --password <<<$'\n'
+check "an empty password is refused" says "cannot be empty"
+for bad in 'a"b' 'a\b' 'a$b'; do
+  setup; run --password <<<"$bad"
+  check "unsafe password is refused" says "the password cannot contain"
+done
 
 echo "# Install"
 setup; echo packaged >"$ROOT/etc/shairport-sync.conf"

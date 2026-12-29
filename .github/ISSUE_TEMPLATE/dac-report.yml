@@ -1,0 +1,41 @@
+name: DAC report
+description: Tell us whether your USB DAC works, so others know before they buy
+title: "DAC: "
+body:
+  - type: input
+    id: model
+    attributes:
+      label: DAC make and model
+      placeholder: "Example: Apple USB-C to 3.5 mm adapter"
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Does it work?
+      options:
+        - "Yes"
+        - Yes, with problems
+        - "No"
+    validations:
+      required: true
+  - type: input
+    id: pi
+    attributes:
+      label: Raspberry Pi model
+      placeholder: "Example: Zero 2 W"
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: Output of the check
+      description: On the Pi, run `bash install.sh --check` and paste what it prints.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else?
+      description: Low volume, crackling, pops, settings you changed. Remove passwords and IP addresses from any logs.

@@ -16,7 +16,8 @@ Already have a Pi running with SSH? Go to [Install](#2-install).
 - An amplifier or powered speakers
 - A 2.4 GHz Wi-Fi network (the Zero 2 W has no 5 GHz)
 
-Built on 64-bit Raspberry Pi OS (Debian 13 "trixie") with a C-Media USB DAC.
+Built on 64-bit Raspberry Pi OS (Debian 13 "trixie"). See
+[Tested DACs](#tested-dacs) for the sound cards people have tried.
 
 ## 1. Prepare the Pi
 
@@ -93,6 +94,8 @@ You should see your DAC next to `Sound card`:
 AirPlay name: Pi Speaker
 Sound card:   Device
 System:       Debian GNU/Linux 13 (trixie), aarch64
+USB ID:       0d8c:0014
+...
 Check only: nothing was changed.
 ```
 
@@ -102,7 +105,14 @@ Install, with the name you want to see in the AirPlay menu:
 bash install.sh --name "Living Room"
 ```
 
-The script asks for your password if `sudo` needs it. On a Zero 2 W it takes about
+To let only people with a password play, add `--password`. The script asks you to
+choose one:
+
+```bash
+bash install.sh --name "Living Room" --password
+```
+
+The script asks for your Pi's password if `sudo` needs it. On a Zero 2 W it takes about
 4 minutes, plus the downloads. If the connection drops before the end, run it
 again.
 
@@ -110,12 +120,14 @@ again.
 closes your connection. About a minute later, the name appears in the AirPlay
 menu.
 
-| Option        | What it does                                                             |
-| ------------- | ------------------------------------------------------------------------ |
-| `--name NAME` | Name shown in the AirPlay menu (default: `Pi Speaker`)                   |
-| `--card ID`   | Sound card to use: for more than one USB card, or a card that is not USB |
-| `--check`     | Show what would be used, change nothing                                  |
-| `--no-reboot` | Do not reboot at the end                                                 |
+| Option          | What it does                                                             |
+| --------------- | ------------------------------------------------------------------------ |
+| `--name NAME`   | Name shown in the AirPlay menu (default: `Pi Speaker`)                   |
+| `--card ID`     | Sound card to use: for more than one USB card, or a card that is not USB |
+| `--password`    | Ask for a password that devices must give to play                        |
+| `--no-password` | Remove the password                                                      |
+| `--check`       | Show what would be used, change nothing                                  |
+| `--no-reboot`   | Do not reboot at the end                                                 |
 
 ### Let Claude do it
 
@@ -137,14 +149,25 @@ it checks the Pi and the DAC first, and asks before it changes anything.
 controls the volume. Pick the speaker in the AirPlay menu on an iPhone, iPad or
 Mac, then raise the volume slowly.
 
-There is no password: anyone on your network can play to the speaker.
+Unless you set a password, anyone on your network can play to the speaker.
+
+## Tested DACs
+
+| DAC                 | USB ID      | Works | Notes                       |
+| ------------------- | ----------- | ----- | --------------------------- |
+| C-Media USB adapter | `0d8c:0014` | Yes   | The one this was built with |
+
+Other USB DACs should work too: the script uses any USB sound card that can play.
+Tried one? [Send a DAC report](https://github.com/sangallimarco/pi-zero-airplay2/issues/new?template=dac-report.yml),
+whether it works or not, and it goes in this table.
 
 ## What the script changes
 
 - Turns off the desktop, if there is one
 - Installs build packages, then builds NQPTP and Shairport Sync in `~/src`
 - Writes `/etc/shairport-sync.conf`, keeping the original as
-  `shairport-sync.conf.orig` and, on later runs, your last version as `.bak`
+  `shairport-sync.conf.orig` and, on later runs, your last version as `.bak`. Later
+  runs keep your password, but not your other edits
 - Sets the DAC to full level
 - Masks PipeWire and WirePlumber for all users, so nothing else holds the DAC
 - Turns off Wi-Fi power saving, which causes dropouts
@@ -158,6 +181,18 @@ On the Pi, edit the config, then restart the service:
 sudo nano /etc/shairport-sync.conf
 sudo systemctl restart shairport-sync
 ```
+
+To set or change the password, add this line inside `general = { ... };`, or
+change the one there. Do not use quotes, backslashes or dollar signs in it:
+
+```text
+password = "your-password";
+```
+
+It is stored as plain text, so do not reuse one from somewhere else. If you add it
+by hand, also run
+`sudo chown root:shairport-sync /etc/shairport-sync.conf && sudo chmod 640 /etc/shairport-sync.conf`
+so other users on the Pi cannot read it. The script does this for you.
 
 Every option is explained in `/etc/shairport-sync.conf.sample`.
 
@@ -173,6 +208,7 @@ Pi.
 | `REMOTE HOST IDENTIFICATION HAS CHANGED` | Normal after writing the SD card again. On your computer: `ssh-keygen -R audio.local` |
 | The install failed                       | Read `~/airplay-setup.log`, then run the script again                                 |
 | Speaker missing from the menu            | Same network as your phone? `systemctl status nqptp shairport-sync`                   |
+| Quiet at full volume                     | `alsamixer` on the Pi: raise the DAC's level, then `sudo alsactl store`               |
 | No sound                                 | `aplay -l` lists the DAC? `alsamixer` shows it unmuted?                               |
 | Dropouts or crackling                    | Move the Pi closer to the router; `vcgencmd get_throttled` should be `0x0`            |
 | `output_device_error_19`                 | The DAC disconnected: check the cable, adapter and power supply                       |
