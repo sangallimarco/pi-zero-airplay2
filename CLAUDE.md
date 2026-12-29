@@ -2,7 +2,8 @@
 
 This repo turns a Raspberry Pi with a USB DAC into an AirPlay 2 speaker.
 `install.sh` does the work and runs **on the Pi**, not on the user's computer.
-`README.md` has the hardware list, the SD card steps and how to undo the install.
+`README.md` has the hardware list and the SD card steps. `docs/advanced.md` has the
+options, the settings and how to undo the install.
 
 ## Installing it for someone
 
