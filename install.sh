@@ -10,9 +10,10 @@ NQPTP_REF=ab8fb67483411640fd7f1e193889482f2421c37c # 1.2.9
 SHAIRPORT_REPO=https://github.com/mikebrady/shairport-sync.git
 SHAIRPORT_REF=a3d52b80aa6aad8f51626781fc584bf2823d8d2d # 5.9 + 1 commit
 
-NAME="Pi Speaker"
+NAME="" # empty: ask, or keep the one in the config
+DEFAULT_NAME="Pi Speaker"
 CARD=""
-PASSWORD_MODE=keep # keep the one in the config, if any; or ask, or none
+PASSWORD_MODE=keep # keep the one in the config, if any; or ask, given or none
 PASSWORD=""
 CHECK=0
 REBOOT=1
@@ -26,7 +27,11 @@ usage() {
   cat <<'HELP'
 Usage: bash install.sh [options]
 
-  --name NAME    Name shown in the AirPlay menu (default: "Pi Speaker")
+Asks for the speaker's name and password, unless you give any of the first three
+options.
+
+  --name NAME    Name shown in the AirPlay menu (default: "Pi Speaker", or the
+                 current name)
   --card ID      Sound card to use (default: the only USB sound card)
   --password     Ask for a password that devices must give to play
   --no-password  Remove the password
@@ -55,9 +60,12 @@ while [ $# -gt 0 ]; do
 done
 
 # The name goes inside a quoted string in the config file.
-case "$NAME" in
-  *[\"\\]* | *$'\n'*) die "the name cannot contain quotes, backslashes or line breaks" ;;
-esac
+name_ok() {
+  case "$1" in
+    *[\"\\]* | *$'\n'*) return 1 ;;
+  esac
+}
+name_ok "$NAME" || die "the name cannot contain quotes, backslashes or line breaks"
 
 [ "$(uname -s)" = Linux ] || die "run this on the Raspberry Pi"
 [ "$(id -u)" -ne 0 ] || die "run without sudo: the script asks for it when needed"
@@ -134,29 +142,49 @@ playback_values() { # field, file
   sed -n '/^Playback:/,/^Capture:/p' "$2" | sed -n "s/^ *$1: *//p" | sort -u | paste -sd ';' - | sed 's/;/; /g'
 }
 
-ask_password() {
-  local again
-  read -rsp "Password for the speaker: " PASSWORD || die "no password given"
-  echo
-  [ -n "$PASSWORD" ] || die "the password cannot be empty"
-  # It goes inside a quoted string in the config file, where \ and $ are special.
-  case "$PASSWORD" in
-    *[\"\\\$]*) die "the password cannot contain quotes, backslashes or dollar signs" ;;
-  esac
-  read -rsp "Same password again: " again || die "no second password given"
-  echo
-  [ "$PASSWORD" = "$again" ] || die "the passwords do not match"
+ask_name() { # name to offer
+  local answer
+  while true; do
+    read -rp "Name to show in the AirPlay menu [$1]: " answer || die "no name given"
+    NAME=${answer:-$1}
+    if name_ok "$NAME"; then return; fi
+    echo "The name cannot contain quotes or backslashes. Try again."
+  done
 }
 
-# Prints the password line's value from the config's general section.
-current_password() {
+# Sets PASSWORD. Asks again until the answer can be used.
+ask_password() { # question, is an empty answer allowed?
+  local again
+  while true; do
+    read -rsp "$1: " PASSWORD || die "no password given"
+    echo
+    if [ -z "$PASSWORD" ]; then
+      if [ "${2:-}" = optional ]; then return; fi
+      echo "The password cannot be empty. Try again."
+      continue
+    fi
+    # It goes inside a quoted string in the config file, where \ and $ are special.
+    case "$PASSWORD" in
+      *[\"\\\$]*)
+        echo "The password cannot contain quotes, backslashes or dollar signs. Try again."
+        continue
+        ;;
+    esac
+    read -rsp "Same password again: " again || die "no second password given"
+    echo
+    if [ "$PASSWORD" = "$again" ]; then return; fi
+    echo "The passwords do not match. Try again."
+  done
+}
+
+# Prints a text setting from the general section of the current config.
+current_setting() { # name or password
   [ -f "$CONF" ] || return 0
-  sudo sed -nE '/^[[:space:]]*general[[:space:]]*[=:]/,/^[[:space:]]*\}/ s/^[[:space:]]*password[[:space:]]*[=:][[:space:]]*"(([^"\\]|\\.)*)".*/\1/p' "$CONF"
+  sudo sed -nE '/^[[:space:]]*general[[:space:]]*[=:]/,/^[[:space:]]*\}/ s/^[[:space:]]*'"$1"'[[:space:]]*[=:][[:space:]]*"(([^"\\]|\\.)*)".*/\1/p' "$CONF"
 }
 
 find_card
 
-echo "AirPlay name: $NAME"
 echo "Sound card:   $CARD"
 # shellcheck disable=SC1091 # os-release is on the Pi
 echo "System:       $(. "$ROOT/etc/os-release" && echo "$PRETTY_NAME"), $(uname -m)"
@@ -170,8 +198,29 @@ fi
 [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || [ -n "${SSH_CONNECTION:-}" ] ||
   die "run this over SSH: it stops the desktop"
 
-# Before the log starts, so the password never gets near it.
-if [ "$PASSWORD_MODE" = ask ]; then ask_password; fi
+# Questions come before the log starts, so the password never gets near it.
+ASK=0
+if [ -t 0 ] || [ -n "${AIRPLAY_TEST_ASK:-}" ]; then
+  if [ -z "$NAME" ] && [ "$PASSWORD_MODE" = keep ]; then ASK=1; fi
+fi
+if [ -z "$NAME" ]; then
+  NAME=$(current_setting name)
+  NAME=${NAME:-$DEFAULT_NAME}
+fi
+if [ "$ASK" -eq 1 ]; then
+  echo
+  ask_name "$NAME"
+  if [ -n "$(current_setting password)" ]; then
+    ask_password "Password to play (press Enter to keep the current one)" optional
+  else
+    ask_password "Password to play (press Enter for none)" optional
+  fi
+  if [ -n "$PASSWORD" ]; then PASSWORD_MODE=given; fi
+  echo
+elif [ "$PASSWORD_MODE" = ask ]; then
+  ask_password "Password to play"
+fi
+echo "AirPlay name: $NAME"
 
 exec > >(tee -a "$LOG") 2>&1
 trap 'echo "FAILED at line $LINENO. Log: $LOG"' ERR
@@ -224,7 +273,7 @@ make -j2
 sudo make install
 
 echo "== 5/6 Configuration"
-if [ "$PASSWORD_MODE" = keep ]; then PASSWORD=$(current_password); fi
+if [ "$PASSWORD_MODE" = keep ]; then PASSWORD=$(current_setting password); fi
 if [ -f "$CONF" ]; then
   # First run keeps the packaged file; later runs keep your last edits.
   if [ -f "$CONF.orig" ]; then sudo cp "$CONF" "$CONF.bak"; else sudo cp "$CONF" "$CONF.orig"; fi

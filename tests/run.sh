@@ -9,6 +9,7 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 FAILED=0
 COUNT=0
+exec </dev/null # nobody is there to answer questions, unless a test says so
 
 stub() { # name, body
   printf '#!/bin/bash\necho "%s $*" >>"$CALLS"\n%s\n' "$1" "$2" >"$ROOT/bin/$1"
@@ -165,6 +166,7 @@ check "the password is never shown" never_says "sesame"
 check "the password is not in the log" eval '! grep -q sesame "$ROOT/home/airplay-setup.log"'
 check "the password is on no command line" not_called "sesame"
 run --no-reboot
+check "a later run keeps the name" conf_has 'name = "Pi Speaker"'
 check "a later run keeps the password" conf_has 'password = "open sesame & /1";'
 check "the first backup is private" mode_is "$ROOT/$CONFIG.orig" 600
 run --no-reboot --password <<<$'second\nsecond'
@@ -184,8 +186,34 @@ setup; run --password <<<$'\n'
 check "an empty password is refused" says "cannot be empty"
 for bad in 'a"b' 'a\b' 'a$b'; do
   setup; run --password <<<"$bad"
-  check "unsafe password is refused" says "the password cannot contain"
+  check "unsafe password is refused" says "The password cannot contain"
 done
+
+echo "# Questions"
+setup; run --no-reboot
+check "asks nothing when nobody can answer" exits 0
+setup; EXTRA_ENV="AIRPLAY_TEST_ASK=1" run --no-reboot <<<$'\n'
+check "Enter twice installs with the defaults" conf_has 'name = "Pi Speaker"'
+check "Enter twice sets no password" conf_lacks "password"
+setup; EXTRA_ENV="AIRPLAY_TEST_ASK=1" run --no-reboot <<<$'Living Room\nhush\nhush'
+check "uses the name typed in" conf_has 'name = "Living Room"'
+check "uses the password typed in" conf_has 'password = "hush"'
+check "does not show the password typed in" never_says "hush"
+EXTRA_ENV="AIRPLAY_TEST_ASK=1" run --no-reboot <<<$'\n'
+check "Enter keeps the current name" conf_has 'name = "Living Room"'
+check "Enter keeps the current password" conf_has 'password = "hush"'
+run --no-reboot
+check "with no questions, keeps the current name" conf_has 'name = "Living Room"'
+setup; EXTRA_ENV="AIRPLAY_TEST_ASK=1" run --no-reboot <<<$'a"b\nKitchen\none\ntwo\na$b\nsame\nsame'
+check "asks again after answers it cannot use" conf_has 'name = "Kitchen"'
+check "asks for the password again too" conf_has 'password = "same"'
+setup; EXTRA_ENV="AIRPLAY_TEST_ASK=1" run --no-reboot --name Den
+check "with --name, asks nothing" conf_has 'name = "Den"'
+setup; EXTRA_ENV="AIRPLAY_TEST_ASK=1" run
+check "stops if the answers end" says "no name given"
+check "and has changed nothing" not_called "sudo"
+setup; rm -r "$ROOT/proc/asound/card1"; EXTRA_ENV="AIRPLAY_TEST_ASK=1" run
+check "looks for the DAC before asking" says "no USB sound card found"
 
 echo "# Install"
 setup; echo packaged >"$ROOT/etc/shairport-sync.conf"
