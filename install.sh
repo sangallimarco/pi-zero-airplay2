@@ -12,6 +12,8 @@ SHAIRPORT_REF=a3d52b80aa6aad8f51626781fc584bf2823d8d2d # 5.9 + 1 commit
 
 NAME="Pi Speaker"
 CARD=""
+PASSWORD_MODE=keep # keep the one in the config, if any; or ask, or none
+PASSWORD=""
 CHECK=0
 REBOOT=1
 SRC="$HOME/src"
@@ -26,6 +28,8 @@ Usage: bash install.sh [options]
 
   --name NAME    Name shown in the AirPlay menu (default: "Pi Speaker")
   --card ID      Sound card to use (default: the only USB sound card)
+  --password     Ask for a password that devices must give to play
+  --no-password  Remove the password
   --check        Show what would be used, change nothing
   --no-reboot    Do not reboot at the end
   -h, --help     Show this help
@@ -41,6 +45,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --name) [ -n "${2:-}" ] || die "--name needs a value"; NAME=$2; shift 2 ;;
     --card) [ -n "${2:-}" ] || die "--card needs a value"; CARD=$2; shift 2 ;;
+    --password) PASSWORD_MODE=ask; shift ;;
+    --no-password) PASSWORD_MODE=none; shift ;;
     --check) CHECK=1; shift ;;
     --no-reboot) REBOOT=0; shift ;;
     -h | --help) usage; exit 0 ;;
@@ -91,6 +97,63 @@ $(list_cards)" ;;
   esac
 }
 
+# Prints the DAC's volume control, or nothing if it has none we know.
+find_mixer() {
+  local control
+  for control in Speaker PCM Headphone Digital Master; do
+    case "$(amixer -c "$CARD" sget "$control" 2>/dev/null || true)" in
+      *pvolume*) echo "$control"; return ;;
+    esac
+  done
+}
+
+# Details for a DAC report. Only reads, and copes with anything missing.
+describe_card() {
+  local dir="$ASOUND/$CARD" control others
+  if [ -e "$dir/usbid" ]; then echo "USB ID:       $(cat "$dir/usbid")"; fi
+  if [ -e "$dir/stream0" ]; then
+    echo "USB name:     $(sed -n '1s/ at usb-.*//p' "$dir/stream0")"
+    echo "Formats:      $(playback_values Format "$dir/stream0")"
+    echo "Sample rates: $(playback_values Rates "$dir/stream0")"
+  fi
+  if ! command -v amixer >/dev/null; then
+    echo "Volume:       unknown (amixer is not installed yet)"
+    return
+  fi
+  control=$(find_mixer)
+  if [ -n "$control" ]; then
+    echo "Volume:       $control"
+  else
+    others=$(amixer -c "$CARD" scontrols 2>/dev/null | sed "s/^Simple mixer control //" | paste -sd ' ' - || true)
+    echo "Volume:       no known control (found: ${others:-none})"
+  fi
+}
+
+# The different values of one field in the Playback part of a stream file.
+playback_values() { # field, file
+  sed -n '/^Playback:/,/^Capture:/p' "$2" | sed -n "s/^ *$1: *//p" | sort -u | paste -sd ';' - | sed 's/;/; /g'
+}
+
+ask_password() {
+  local again
+  read -rsp "Password for the speaker: " PASSWORD || die "no password given"
+  echo
+  [ -n "$PASSWORD" ] || die "the password cannot be empty"
+  # It goes inside a quoted string in the config file, where \ and $ are special.
+  case "$PASSWORD" in
+    *[\"\\\$]*) die "the password cannot contain quotes, backslashes or dollar signs" ;;
+  esac
+  read -rsp "Same password again: " again || die "no second password given"
+  echo
+  [ "$PASSWORD" = "$again" ] || die "the passwords do not match"
+}
+
+# Prints the password line's value from the config's general section.
+current_password() {
+  [ -f "$CONF" ] || return 0
+  sudo sed -nE '/^[[:space:]]*general[[:space:]]*[=:]/,/^[[:space:]]*\}/ s/^[[:space:]]*password[[:space:]]*[=:][[:space:]]*"(([^"\\]|\\.)*)".*/\1/p' "$CONF"
+}
+
 find_card
 
 echo "AirPlay name: $NAME"
@@ -98,6 +161,7 @@ echo "Sound card:   $CARD"
 # shellcheck disable=SC1091 # os-release is on the Pi
 echo "System:       $(. "$ROOT/etc/os-release" && echo "$PRETTY_NAME"), $(uname -m)"
 if [ "$CHECK" -eq 1 ]; then
+  describe_card
   echo "Check only: nothing was changed."
   exit 0
 fi
@@ -105,6 +169,9 @@ fi
 # Stopping the desktop would also close a terminal window running in it.
 [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || [ -n "${SSH_CONNECTION:-}" ] ||
   die "run this over SSH: it stops the desktop"
+
+# Before the log starts, so the password never gets near it.
+if [ "$PASSWORD_MODE" = ask ]; then ask_password; fi
 
 exec > >(tee -a "$LOG") 2>&1
 trap 'echo "FAILED at line $LINENO. Log: $LOG"' ERR
@@ -157,28 +224,43 @@ make -j2
 sudo make install
 
 echo "== 5/6 Configuration"
+if [ "$PASSWORD_MODE" = keep ]; then PASSWORD=$(current_password); fi
 if [ -f "$CONF" ]; then
   # First run keeps the packaged file; later runs keep your last edits.
   if [ -f "$CONF.orig" ]; then sudo cp "$CONF" "$CONF.bak"; else sudo cp "$CONF" "$CONF.orig"; fi
+  # A backup can hold a password.
+  for backup in "$CONF.bak" "$CONF.orig"; do
+    if [ -f "$backup" ]; then sudo chmod 600 "$backup"; fi
+  done
 fi
+PASSWORD_LINE=""
+if [ -n "$PASSWORD" ]; then
+  PASSWORD_LINE="
+  password = \"$PASSWORD\"; // needed to play to the speaker"
+fi
+# Private from the start; opened up below as far as it can be.
+sudo install -m 600 /dev/null "$CONF"
 sudo tee "$CONF" >/dev/null <<CONFIG
 // All options: /etc/shairport-sync.conf.sample
 general = {
-  name = "$NAME"; // shown in the AirPlay menu
+  name = "$NAME"; // shown in the AirPlay menu$PASSWORD_LINE
 };
 alsa = {
   output_device = "hw:CARD=$CARD";
   disable_standby_mode = "auto"; // avoids pops between tracks
 };
 CONFIG
+if [ -n "$PASSWORD" ]; then
+  sudo chown root:shairport-sync "$CONF"
+  sudo chmod 640 "$CONF"
+  echo "Password: on"
+else
+  sudo chmod 644 "$CONF"
+  echo "Password: off, anyone on your network can play"
+fi
 
 # DAC at full level: AirPlay sets the volume in software.
-MIXER=""
-for control in Speaker PCM Headphone Digital Master; do
-  case "$(amixer -c "$CARD" sget "$control" 2>/dev/null || true)" in
-    *pvolume*) MIXER=$control; break ;;
-  esac
-done
+MIXER=$(find_mixer)
 if [ -n "$MIXER" ]; then
   amixer -q -c "$CARD" sset "$MIXER" 100%
   amixer -q -c "$CARD" sset "$MIXER" unmute 2>/dev/null || true

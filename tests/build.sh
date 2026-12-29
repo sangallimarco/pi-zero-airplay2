@@ -25,12 +25,19 @@ cp /etc/os-release $ROOT/etc/
 echo Device >$ROOT/proc/asound/card1/id
 echo 0d8c:0014 >$ROOT/proc/asound/card1/usbid
 
-sudo -u tester -H env AIRPLAY_TEST_ROOT=$ROOT bash "$REPO/install.sh" --name "Build Test" --no-reboot
+sudo -u tester -H env AIRPLAY_TEST_ROOT=$ROOT bash "$REPO/install.sh" \
+  --name "Build Test" --password --no-reboot <<<$'build-secret\nbuild-secret'
 
 echo "== Checks"
 shairport-sync -V | grep AirPlay2
 command -v nqptp
 test -e /usr/lib/systemd/system/shairport-sync.service || test -e /lib/systemd/system/shairport-sync.service
 grep 'name = "Build Test"' $ROOT/etc/shairport-sync.conf
+# The service's own user must be able to read the password; others must not.
+sudo -u shairport-sync grep 'password = "build-secret"' $ROOT/etc/shairport-sync.conf
+if sudo -u nobody cat $ROOT/etc/shairport-sync.conf 2>/dev/null; then
+  echo "Anyone can read the password" >&2
+  exit 1
+fi
 grep 'enable avahi-daemon nqptp shairport-sync' /tmp/systemctl.log
 echo "Build test passed"

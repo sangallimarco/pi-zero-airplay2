@@ -35,6 +35,8 @@ This repo turns a Raspberry Pi with a USB DAC into an AirPlay 2 speaker.
    `/etc/shairport-sync.conf` (keeping a backup) and reboots the Pi. If Shairport
    Sync already runs (`systemctl is-active shairport-sync`), say so: they may only
    want a setting changed.
+   Also ask whether the speaker needs a password. Without one, anyone on the
+   network can play to it.
 5. **Install.** See if `sudo` needs a password:
 
    ```bash
@@ -49,6 +51,10 @@ This repo turns a Raspberry Pi with a USB DAC into an AirPlay 2 speaker.
    ```bash
    ssh -t USER@HOST 'bash install.sh --name "NAME"'
    ```
+
+   If they want a speaker password, give them this command with `--password` added
+   and let them run it: the script asks them for it. Never ask for it in the chat.
+   Later runs keep it.
 
    It ends with `DONE`, then the connection drops because the Pi reboots. If it
    stopped early, read `~/airplay-setup.log` on the Pi, fix the cause and run it
